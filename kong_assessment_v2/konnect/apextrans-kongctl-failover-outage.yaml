@@ -1,0 +1,43 @@
+# =====================================================================
+# D7b · SIMULATED OUTAGE (demo only, restore right after)
+# Same as apextrans-kongctl-failover.yaml, except the primary target's
+# upstream_url points at an unreachable address, so the connection fails
+# and the balancer retries on gpt-4o (X-Kong-LLM-Model: openai/gpt-4o).
+# =====================================================================
+
+ai_gateway_models:
+  - ref: apex-chat
+    ai_gateway: !lookup name:ai-quickstart
+    name: apex-chat
+    display_name: "apex-chat (governed)"
+    type: model
+    enabled: true
+    formats: [{ type: openai }]
+    capabilities: [generate]
+    config:
+      route:
+        paths: [/v1]
+        model:
+          body_param: model
+          values: [apex-chat]
+      balancer:                         # failover settings (UI: Advanced configuration > Connection settings)
+        algorithm: round-robin          # weights 100/1 -> ~99% gpt-4o-mini, gpt-4o is the standby
+        connect_timeout: 2000           # dead target detected in ~2 s
+        retries: 5
+        max_fails: 0
+        failover_criteria: [error, timeout]   # a 404 (unknown model) does NOT fail over; use upstream_url outage
+    access:
+      auth_strategies: [squad-api-keys]
+    policies: [apex-pii, apex-prompt-guard, apex-decorator, apex-cache]
+    targets:
+      - name: gpt-4o-mini
+        provider: apex-openai
+        weight: 100
+        config:
+          type: openai
+          upstream_url: http://10.255.255.1:81   # SIMULATED OUTAGE: nothing listens here -> connect error
+      - name: gpt-4o
+        provider: apex-openai
+        weight: 1
+        config:
+          type: openai

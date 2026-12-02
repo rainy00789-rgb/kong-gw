@@ -1,0 +1,48 @@
+# =====================================================================
+# D5 · PII · "Customer data never leaves ApexTrans"
+# Adds: apex-pii (AI PII Sanitizer -> pii-service container) and puts it
+#       FIRST in apex-chat's policy list (sanitize before anything else).
+# Needs: pii-service running on the gateway's Docker network (01-setup.sh).
+# =====================================================================
+
+ai_gateway_policies:
+  - ref: apex-pii                       # strips customer PII before it reaches OpenAI
+    ai_gateway: !lookup name:ai-quickstart
+    name: apex-pii
+    display_name: "ApexTrans PII sanitizer"
+    type: ai-sanitizer
+    enabled: true
+    global: false
+    config:
+      host: pii-service                 # container started by ./01-setup.sh on the gateway network
+      port: 8080
+      scheme: http
+      sanitization_mode: INPUT
+      anonymize: [all_and_credentials]  # note: also masks the word "US" -> avoid it in prompts
+      redact_type: placeholder
+      recover_redacted: false           # false = placeholders stay visible in the reply (demo-friendly)
+
+ai_gateway_models:
+  - ref: apex-chat
+    ai_gateway: !lookup name:ai-quickstart
+    name: apex-chat
+    display_name: "apex-chat (governed)"
+    type: model
+    enabled: true
+    formats: [{ type: openai }]
+    capabilities: [generate]
+    config:
+      route:
+        paths: [/v1]
+        model:
+          body_param: model
+          values: [apex-chat]
+    access:
+      auth_strategies: [squad-api-keys]
+    policies: [apex-pii, apex-prompt-guard, apex-decorator]
+    targets:
+      - name: gpt-4o-mini
+        provider: apex-openai
+        weight: 100
+        config:
+          type: openai

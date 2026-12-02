@@ -1,0 +1,83 @@
+# =====================================================================
+# D1 · BASE · "One governed front door for AI"
+# Creates: model provider apex-openai, auth strategy squad-api-keys,
+#          consumer groups (2 squads), consumers (2 apps), model apex-chat
+# Apply:   ./demo.sh 1      (or: kongctl apply -f konnect/apextrans-kongctl.yaml --auto-approve --pat "$KONNECT_TOKEN")
+# Secrets: OpenAI header comes from $OPENAI_AUTH_HEADER at apply time and is
+#          stored write-only in Konnect. Never type the key into this file.
+# How the files fit: every file is applied ON ITS OWN, in order (D1..D7).
+#   kongctl "apply" only creates/updates, never deletes, so later files can
+#   redefine apex-chat / consumers with the cumulative settings.
+# =====================================================================
+
+ai_gateway_model_providers:
+  - ref: apex-openai
+    ai_gateway: !lookup name:ai-quickstart
+    name: apex-openai
+    display_name: "ApexTrans OpenAI"
+    type: openai
+    config:
+      auth:
+        type: basic
+        headers:
+          - name: Authorization
+            value: !secret {source: !env OPENAI_AUTH_HEADER}   # "Bearer sk-..." from your shell only
+
+ai_gateway_auth_strategies:
+  - ref: squad-api-keys                 # every squad/app must present its own key
+    ai_gateway: !lookup name:ai-quickstart
+    name: squad-api-keys
+    display_name: "Squad API keys"
+    type: key-auth
+    config:
+      key_names: [X-API-Key]
+      key_in_header: true
+      key_in_query: false
+      hide_credentials: true            # the squad key is never forwarded to OpenAI
+
+ai_gateway_consumer_groups:             # one group per squad (budgets attach in D3)
+  - ref: dispatch-copilot
+    ai_gateway: !lookup name:ai-quickstart
+    name: dispatch-copilot
+    display_name: "Squad: Dispatch copilot"
+  - ref: customer-support-bot
+    ai_gateway: !lookup name:ai-quickstart
+    name: customer-support-bot
+    display_name: "Squad: Customer support bot"
+
+ai_gateway_consumers:                   # one consumer per app (keys are added in D2)
+  - ref: dispatch-copilot-app
+    ai_gateway: !lookup name:ai-quickstart
+    name: dispatch-copilot-app
+    display_name: "Dispatch copilot (prod)"
+    type: api-key
+  - ref: support-bot-app
+    ai_gateway: !lookup name:ai-quickstart
+    name: support-bot-app
+    display_name: "Customer support bot (prod)"
+    type: api-key
+
+ai_gateway_models:
+  - ref: apex-chat                      # the ONE virtual model every squad calls
+    ai_gateway: !lookup name:ai-quickstart
+    name: apex-chat
+    display_name: "apex-chat (governed)"
+    type: model
+    enabled: true
+    formats: [{ type: openai }]         # OpenAI-compatible: apps change only base URL + key
+    capabilities: [generate]            # -> POST /v1/chat/completions
+    config:
+      route:
+        paths: [/v1]
+        model:
+          body_param: model
+          values: [apex-chat]           # apps send "model": "apex-chat", not a vendor model name
+    access:
+      auth_strategies: [squad-api-keys] # no key -> 401 (no anonymous AI access)
+    policies: []                        # D4-D6 add policies here
+    targets:
+      - name: gpt-4o-mini
+        provider: apex-openai
+        weight: 100
+        config:
+          type: openai

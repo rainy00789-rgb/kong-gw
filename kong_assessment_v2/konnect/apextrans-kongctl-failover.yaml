@@ -1,0 +1,43 @@
+# =====================================================================
+# D7 · FAILOVER · "No single-model dependency"
+# Changes apex-chat: adds a 2nd target gpt-4o + balancer/failover settings.
+# Outage:  ./demo.sh 7-outage   (applies apextrans-kongctl-failover-outage.yaml)
+# Restore: ./demo.sh 7-restore  (re-applies THIS file)
+# =====================================================================
+
+ai_gateway_models:
+  - ref: apex-chat
+    ai_gateway: !lookup name:ai-quickstart
+    name: apex-chat
+    display_name: "apex-chat (governed)"
+    type: model
+    enabled: true
+    formats: [{ type: openai }]
+    capabilities: [generate]
+    config:
+      route:
+        paths: [/v1]
+        model:
+          body_param: model
+          values: [apex-chat]
+      balancer:                         # failover settings (UI: Advanced configuration > Connection settings)
+        algorithm: round-robin          # weights 100/1 -> ~99% gpt-4o-mini, gpt-4o is the standby
+        connect_timeout: 2000           # dead target detected in ~2 s
+        retries: 5
+        max_fails: 0
+        failover_criteria: [error, timeout]   # a 404 (unknown model) does NOT fail over; use upstream_url outage
+    access:
+      auth_strategies: [squad-api-keys]
+    policies: [apex-pii, apex-prompt-guard, apex-decorator, apex-cache]
+    targets:
+      - name: gpt-4o-mini
+        provider: apex-openai
+        weight: 100
+        config:
+          type: openai
+          upstream_url: null            # normal: real OpenAI endpoint (clears the outage override)
+      - name: gpt-4o                    # standby model (Konnect minimum weight is 1)
+        provider: apex-openai
+        weight: 1
+        config:
+          type: openai

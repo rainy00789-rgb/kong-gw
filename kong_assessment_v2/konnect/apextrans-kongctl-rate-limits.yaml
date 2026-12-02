@@ -1,0 +1,60 @@
+# =====================================================================
+# D3 · RATE LIMITS · "Token budgets per squad"
+# Adds: two AI Rate Limiting Advanced policies (token budgets) and attaches
+#       them to each app consumer (and to its squad group for the UI view).
+# Support bot gets a deliberately tiny 300 tokens/min so the 429 shows live.
+# =====================================================================
+
+ai_gateway_policies:
+  - ref: dispatch-token-budget
+    ai_gateway: !lookup name:ai-quickstart
+    name: dispatch-token-budget
+    display_name: "Dispatch copilot: 2,000 tokens/min"
+    type: ai-rate-limiting-advanced
+    enabled: true
+    global: false
+    config:
+      strategy: local
+      policies:
+        - window_type: sliding
+          limits: [{ limit: 2000, window_size: 60, tokens_count_strategy: total_tokens }]
+  - ref: support-token-budget
+    ai_gateway: !lookup name:ai-quickstart
+    name: support-token-budget
+    display_name: "Support bot: 300 tokens/min (demo)"
+    type: ai-rate-limiting-advanced
+    enabled: true
+    global: false
+    config:
+      strategy: local
+      policies:
+        - window_type: sliding
+          limits: [{ limit: 300, window_size: 60, tokens_count_strategy: total_tokens }]
+
+ai_gateway_consumers:                   # the budget follows the app's key
+  - ref: dispatch-copilot-app
+    ai_gateway: !lookup name:ai-quickstart
+    name: dispatch-copilot-app
+    display_name: "Dispatch copilot (prod)"
+    type: api-key
+    policies: [dispatch-token-budget]
+  - ref: support-bot-app
+    ai_gateway: !lookup name:ai-quickstart
+    name: support-bot-app
+    display_name: "Customer support bot (prod)"
+    type: api-key
+    policies: [support-token-budget]
+
+ai_gateway_consumer_groups:             # same budgets shown on the squad groups
+  - ref: dispatch-copilot
+    ai_gateway: !lookup name:ai-quickstart
+    name: dispatch-copilot
+    display_name: "Squad: Dispatch copilot"
+    policies: [dispatch-token-budget]
+  - ref: customer-support-bot
+    ai_gateway: !lookup name:ai-quickstart
+    name: customer-support-bot
+    display_name: "Squad: Customer support bot"
+    policies: [support-token-budget]
+    # Group membership (consumers: [...]) is supported by kongctl but was NOT
+    # used in the verified run; budgets were enforced via the consumer policies.

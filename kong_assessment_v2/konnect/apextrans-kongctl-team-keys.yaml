@@ -1,0 +1,32 @@
+# =====================================================================
+# D2 · TEAM KEYS · "Every squad gets its own key"
+# Adds: one API-key credential per app consumer.
+# Key values are generated locally by ./demo.sh 2 into .keys (chmod 600,
+# git-ignored) and read here with !secret, so Konnect stores them write-only.
+# =====================================================================
+
+ai_gateway_consumers:
+  - ref: dispatch-copilot-app
+    ai_gateway: !lookup name:ai-quickstart
+    name: dispatch-copilot-app
+    display_name: "Dispatch copilot (prod)"
+    type: api-key
+    credentials:
+      - ref: dispatch-key
+        name: dispatch-key
+        display_name: "Dispatch copilot key"
+        type: api-key
+        ttl: 0
+        api_key: !secret {source: !env DISPATCH_KEY}
+  - ref: support-bot-app
+    ai_gateway: !lookup name:ai-quickstart
+    name: support-bot-app
+    display_name: "Customer support bot (prod)"
+    type: api-key
+    credentials:
+      - ref: support-key
+        name: support-key
+        display_name: "Support bot key"
+        type: api-key
+        ttl: 0
+        api_key: !secret {source: !env SUPPORT_KEY}
